@@ -1,0 +1,83 @@
+    <!doctype html>
+    <html lang="en">
+    <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Hold to warp</title>
+    <meta name="claude:search" content="An interactive deep space playground. Hold the screen or space bar to warp through a starfield, tap to set off a supernova, and catch golden stars to clear five levels of goals. A hyperspace starfield game.">
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;800&display=swap" rel="stylesheet">
+    <style>
+    :root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#07041a;--ink:#f4efff}
+    html,body{height:100%;margin:0}
+    body{background:var(--bg);color:var(--ink);font-family:Unbounded,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+    canvas{position:fixed;inset:0;width:100%;height:100%}
+    main{position:relative;height:100%;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;pointer-events:none;padding:24px;box-sizing:border-box}
+    h1{font-size:clamp(2rem,8vw,5rem);line-height:1;margin:auto 0 16px;font-weight:800;text-shadow:0 0 40px var(--glow,#9b5cff)}
+    p{font-weight:300;font-size:.9rem;line-height:1.7;margin:0 0 auto}
+    nav{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+    button{font:300 .8rem Unbounded,sans-serif;color:var(--ink);background:#ffffff14;border:1px solid #ffffff55;border-radius:99px;padding:12px 18px;cursor:pointer}
+    button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+    </style>
+    </head>
+    <body>
+    <canvas></canvas>
+    <main>
+    <h1>Hold to<br>warp</h1>
+    <p>Hold the screen or space bar to warp. Tap to set off supernovas.<br>Tap the golden stars to catch them.</p>
+    <p id="goals" style="margin:16px 0 auto;line-height:2.1" aria-live="polite"></p>
+    <nav aria-label="Nebula color">
+    <button data-h="265" aria-pressed="true">Violet nebula</button>
+    <button data-h="175" aria-pressed="false">Aurora</button>
+    <button data-h="20" aria-pressed="false">Solar flare</button>
+    </nav>
+    </main>
+    <script>
+    const c=document.querySelector('canvas'),x=c.getContext('2d'),d=document.getElementById('goals'),title=document.querySelector('h1');
+    let level=1,ly=0,caught=0,booms=0,shown='';
+    const gold={x:.2,y:.3,vx:.0025,vy:.0018};
+    function goals(){
+    const list=[['🚀 Light years',ly,level*500],['⭐ Golden stars',caught,level+2],['💥 Supernovas',booms,level*4]];
+    if(level<=5&&list.every(g=>g[1]>=g[2])){level++;ly=caught=booms=0;title.textContent=level>5?'You win!':'Level '+level;return goals()}
+    const html=level>5?'You conquered the galaxy. Tap to play again.':'Level '+level+' of 5<br>'+list.map(g=>(g[1]>=g[2]?'✅ ':'')+g[0]+': '+Math.min(Math.floor(g[1]),g[2])+' / '+g[2]).join('<br>');
+    if(html!==shown)d.innerHTML=shown=html}
+    let W,H,hue=265,speed=2,hold=false,sparks=[];
+    const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const star=(z)=>({x:(Math.random()-.5)*2000,y:(Math.random()-.5)*2000,z:z||1000});
+    const stars=Array.from({length:600},()=>star(Math.random()*1000+1));
+    function size(){W=c.width=innerWidth;H=c.height=innerHeight}
+    addEventListener('resize',size);size();
+    function boom(px,py){const h=Math.random()*360;for(let i=0;i<120;i++){const a=Math.random()*7,v=Math.random()*9+1;sparks.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,h:h+Math.random()*50})}}
+    addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;hold=true;boom(e.clientX,e.clientY);
+    if(level>5){level=1;ly=caught=booms=0;title.textContent='Level 1';return}
+    booms++;
+    if(Math.hypot(e.clientX-gold.x*W,e.clientY-gold.y*H)<40){caught++;gold.x=.1+Math.random()*.8;gold.y=.1+Math.random()*.7}});
+    ['pointerup','pointercancel','blur'].forEach(n=>addEventListener(n,()=>hold=false));
+    addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();hold=true}});
+    addEventListener('keyup',e=>{if(e.code==='Space')hold=false});
+    addEventListener('contextmenu',e=>e.preventDefault());
+    document.querySelectorAll('button').forEach(b=>b.onclick=()=>{hue=+b.dataset.h;document.documentElement.style.setProperty('--glow',`hsl(${hue} 100% 65%)`);document.querySelectorAll('button').forEach(o=>o.setAttribute('aria-pressed',o===b))});
+    function frame(){
+    speed+=((hold?(calm?8:45):(calm?.3:2))-speed)*.05;
+    ly+=speed/20;goals();
+    x.fillStyle=`rgba(7,4,26,${hold?.25:.6})`;x.fillRect(0,0,W,H);
+    const g=x.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.7);
+    g.addColorStop(0,`hsla(${hue},100%,55%,${hold?.12:.07})`);g.addColorStop(1,'transparent');
+    x.fillStyle=g;x.fillRect(0,0,W,H);
+    for(const s of stars){
+    const pz=s.z;s.z-=speed;
+    if(s.z<1){Object.assign(s,star());continue}
+    x.strokeStyle=`hsl(${hue+s.x/25},100%,${95-s.z/25}%)`;x.lineWidth=(1-s.z/1000)*3+.3;x.lineCap='round';
+    x.beginPath();x.moveTo(W/2+s.x/pz*300,H/2+s.y/pz*300);x.lineTo(W/2+s.x/s.z*300+.1,H/2+s.y/s.z*300);x.stroke();
+    }
+    sparks=sparks.filter(p=>p.l>0);
+    for(const p of sparks){p.x+=p.vx;p.y+=p.vy;p.vx*=.96;p.vy*=.96;p.l-=.015;x.fillStyle=`hsla(${p.h},100%,70%,${Math.max(p.l,0)})`;x.beginPath();x.arc(p.x,p.y,2.5,0,7);x.fill()}
+    const k=(calm?.4:1)*(.7+level*.3);
+    gold.x+=gold.vx*k;gold.y+=gold.vy*k;
+    if(gold.x<.05||gold.x>.95)gold.vx*=-1;
+    if(gold.y<.08||gold.y>.85)gold.vy*=-1;
+    if(level<=5){x.save();x.shadowColor=x.fillStyle='#ffd23f';x.shadowBlur=30;x.font='44px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('★',gold.x*W,gold.y*H);x.restore()}
+    requestAnimationFrame(frame)}
+    frame();
+    </script>
+    </body>
+    </html>
